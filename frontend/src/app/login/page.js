@@ -1,72 +1,87 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { apiRequest } from "../api";
 
 export default function LoginPage() {
+  const router = useRouter();
   const [passwordVisible, setPasswordVisible] = useState(false);
-  const [showError, setShowError] = useState(true);
-  const [demoMessage, setDemoMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
-    setShowError(false);
-    setDemoMessage("Demo mode: sign-in is not connected yet.");
+    setErrorMessage("");
+    setIsSubmitting(true);
+
+    const formData = new FormData(event.currentTarget);
+
+    try {
+      const { user } = await apiRequest("/api/auth/login", {
+        method: "POST",
+        body: {
+          email: formData.get("email"),
+          password: formData.get("password"),
+        },
+      });
+
+      const destination = {
+        admin: "/admin/dashboard",
+        teacher: "/teacher/dashboard",
+      }[user.role];
+
+      if (!destination) {
+        throw new Error("This account role is not available yet.");
+      }
+
+      router.replace(destination);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof TypeError
+          ? "Unable to connect to the server. Check that the backend is running."
+          : error.message,
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
     <div className="grid min-h-screen grid-cols-1 bg-[#f8fafc] text-[#0f172a] lg:grid-cols-2">
       <aside className="flex min-h-[280px] flex-col justify-between bg-[#4338ca] p-6 text-white sm:p-8 lg:min-h-screen lg:p-16">
         <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white shadow-sm">
-            <svg
-              aria-hidden="true"
-              width="26"
-              height="26"
-              viewBox="0 0 48 48"
-              fill="none"
-            >
-              <rect
-                x="6"
-                y="8"
-                width="36"
-                height="34"
-                rx="8"
-                stroke="#4338CA"
-                strokeWidth="3.5"
-              />
-              <path
-                d="M16 5V11M32 5V11M6 18H42"
-                stroke="#4338CA"
-                strokeWidth="3.5"
-                strokeLinecap="round"
-              />
-              <path
-                d="M16.5 28.5L21.5 33.5L32 23"
-                stroke="#15803D"
-                strokeWidth="3.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </div>
+        <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl bg-white shadow-sm">
+          <Image
+            src="/school-attendance-mark.png"
+            alt=""
+            width={48}
+            height={48}
+            priority
+          />
+        </div>
           <div className="flex flex-col">
-            <span className="text-xl font-semibold tracking-tight">UniAttend</span>
-            <span className="text-xs text-indigo-200">Northbridge University</span>
+          <span className="text-xl font-semibold tracking-tight">
+            School Attendance
+          </span>
+            <span className="text-xs text-indigo-200">School attendance portal</span>
           </div>
         </div>
 
         <div className="my-auto flex max-w-md flex-col gap-3 py-8">
           <h1 className="text-balance text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
-            Attendance, clear for every role.
+            Attendance, clear for every school.
           </h1>
           <p className="text-pretty text-sm leading-6 text-indigo-100">
-            Track class check-ins, review semester standing, and manage university
+            Track class check-ins, review attendance, and manage your school
             rosters from one unified portal.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          {["Student", "Teacher", "Admin"].map((role) => (
+          {["Teacher", "Admin"].map((role) => (
             <span
               key={role}
               className="rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white"
@@ -84,11 +99,11 @@ export default function LoginPage() {
               Welcome back
             </h2>
             <p className="text-sm leading-5 text-[#475569]">
-              Sign in with your Northbridge University credentials.
+              Sign in to your school account.
             </p>
           </header>
 
-          {showError && (
+          {errorMessage && (
             <div
               role="alert"
               className="flex items-start gap-2 rounded-xl border border-red-700/20 bg-red-100 p-3"
@@ -106,22 +121,13 @@ export default function LoginPage() {
               </svg>
               <div>
                 <p className="text-sm font-semibold text-red-900">
-                  Invalid credentials
+                  Sign-in failed
                 </p>
                 <p className="text-xs leading-5 text-red-900">
-                  The email or password you entered does not match our records.
+                  {errorMessage}
                 </p>
               </div>
             </div>
-          )}
-
-          {demoMessage && (
-            <p
-              role="status"
-              className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-900"
-            >
-              {demoMessage}
-            </p>
           )}
 
           <form
@@ -147,8 +153,8 @@ export default function LoginPage() {
                 <input
                   type="email"
                   name="email"
-                  defaultValue="alex.rivera@northbridge.edu"
                   autoComplete="email"
+                  required
                   className="min-h-11 w-full rounded-xl border border-[#cbd5e1] bg-white py-2 pl-10 pr-4 text-sm text-[#0f172a] outline-none transition focus:border-[#4338ca] focus:ring-2 focus:ring-indigo-100"
                 />
               </span>
@@ -159,16 +165,6 @@ export default function LoginPage() {
                 <span className="text-sm font-semibold text-[#0f172a]">
                   Password
                 </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowError((current) => !current);
-                    setDemoMessage("");
-                  }}
-                  className="text-xs font-medium text-[#4338ca] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4338ca]"
-                >
-                  Toggle error state
-                </button>
               </span>
               <span className="relative flex items-center">
                 <svg
@@ -185,8 +181,8 @@ export default function LoginPage() {
                 <input
                   type={passwordVisible ? "text" : "password"}
                   name="password"
-                  defaultValue="demo-password"
                   autoComplete="current-password"
+                  required
                   className="min-h-11 w-full rounded-xl border border-[#cbd5e1] bg-white py-2 pl-10 pr-12 text-sm text-[#0f172a] outline-none transition focus:border-[#4338ca] focus:ring-2 focus:ring-indigo-100"
                 />
                 <button
@@ -227,14 +223,21 @@ export default function LoginPage() {
 
             <button
               type="submit"
+              disabled={isSubmitting}
               className="min-h-11 w-full rounded-xl bg-[#4338ca] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#3730a3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4338ca]"
             >
-              Sign in
+              {isSubmitting ? "Signing in..." : "Sign in"}
             </button>
           </form>
 
           <p className="text-center text-xs text-[#64748b]">
-            Automatic role redirect · Fall Semester 2026
+            Your account is securely verified by School Attendance.
+          </p>
+          <p className="text-center text-sm text-[#475569]">
+            Setting up a school?{" "}
+            <Link href="/register" className="font-semibold text-indigo-700 hover:underline">
+              Create an admin account
+            </Link>
           </p>
         </div>
       </main>

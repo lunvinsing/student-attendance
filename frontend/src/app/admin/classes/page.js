@@ -1,80 +1,90 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import AdminShell from "../AdminShell";
-
-const initialClasses = [
-  {
-    code: "CS-301",
-    name: "Algorithms",
-    teacher: "Dr. Elena Vance",
-    room: "Room 402",
-    students: 34,
-  },
-  {
-    code: "MATH-204",
-    name: "Linear Algebra",
-    teacher: "Prof. Maya Lin",
-    room: "Hall B-12",
-    students: 42,
-  },
-  {
-    code: "CS-340",
-    name: "Database Systems",
-    teacher: "Dr. Julian Ross",
-    room: "Lab 205",
-    students: 28,
-  },
-  {
-    code: "CS-355",
-    name: "Operating Systems",
-    teacher: "Prof. Amir Patel",
-    room: "Room 318",
-    students: 31,
-  },
-];
+import { apiRequest } from "../../api";
 
 const inputClass =
   "min-h-11 rounded-xl border border-slate-300 bg-white px-4 text-sm outline-none focus:border-indigo-700 focus:ring-2 focus:ring-indigo-100";
 
 export default function ClassesPage() {
-  const [classes, setClasses] = useState(initialClasses);
+  const [classes, setClasses] = useState([]);
+  const [teachers, setTeachers] = useState([]);
   const [query, setQuery] = useState("");
   const [isAdding, setIsAdding] = useState(false);
   const [notice, setNotice] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadData() {
+      try {
+        const [classResult, teacherResult] = await Promise.all([
+          apiRequest("/api/admin/classes", { signal: controller.signal }),
+          apiRequest("/api/admin/teachers", { signal: controller.signal }),
+        ]);
+        setClasses(classResult.classes);
+        setTeachers(teacherResult.teachers);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setErrorMessage(error.message);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    loadData();
+    return () => controller.abort();
+  }, []);
 
   const filteredClasses = useMemo(() => {
     const search = query.trim().toLowerCase();
     return classes.filter((course) =>
-      `${course.code} ${course.name} ${course.teacher}`
+      `${course.code} ${course.name} ${course.teacher?.name ?? ""}`
         .toLowerCase()
         .includes(search),
     );
   }, [classes, query]);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
+    setErrorMessage("");
+    setIsSaving(true);
     const formData = new FormData(event.currentTarget);
-    setClasses((current) => [
-      ...current,
-      {
-        code: formData.get("code").trim(),
-        name: formData.get("name").trim(),
-        room: formData.get("room").trim(),
-        teacher: formData.get("teacher"),
-        students: 0,
-      },
-    ]);
-    setIsAdding(false);
-    setNotice("Class added to this demo session only.");
+
+    try {
+      const { courseClass } = await apiRequest("/api/admin/classes", {
+        method: "POST",
+        body: {
+          code: formData.get("code").trim(),
+          name: formData.get("name").trim(),
+          room: formData.get("room").trim(),
+          schedule: formData.get("schedule").trim(),
+          teacher_id: Number(formData.get("teacher_id")),
+        },
+      });
+      setClasses((current) => [...current, courseClass]);
+      setIsAdding(false);
+      setNotice("Class created.");
+    } catch (error) {
+      setErrorMessage(error.message);
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   return (
     <AdminShell
       activePage="classes"
       title="Classes"
-      eyebrow="Fall Semester 2026 · 126 active"
+      eyebrow={`${classes.length} active classes`}
       actions={
         <button
           type="button"
@@ -86,6 +96,11 @@ export default function ClassesPage() {
       }
     >
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 sm:p-6">
+        {errorMessage && (
+          <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-900">
+            {errorMessage}
+          </p>
+        )}
         {notice && (
           <p
             role="status"
@@ -115,10 +130,14 @@ export default function ClassesPage() {
           aria-label="Class directory"
           className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2"
         >
-          {filteredClasses.map((course) => (
+          {isLoading ? (
+            <p className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600 md:col-span-2">
+              Loading classes...
+            </p>
+          ) : filteredClasses.map((course) => (
             <Link
-              key={course.code}
-              href="/admin/manageClasse"
+              key={course.id}
+              href={`/admin/manageClasse?classId=${course.id}`}
               className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-indigo-300 hover:shadow-md"
             >
               <div className="flex items-start justify-between gap-3">
@@ -131,15 +150,15 @@ export default function ClassesPage() {
                   </h2>
                 </div>
                 <span className="shrink-0 rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold tabular-nums text-indigo-900">
-                  {course.students} students
+                  {course.students_count} students
                 </span>
               </div>
               <p className="text-sm text-slate-600">
-                {course.teacher} · {course.room}
+                {course.teacher?.name ?? "No teacher"} · {course.room || "No room"}
               </p>
             </Link>
           ))}
-          {filteredClasses.length === 0 && (
+          {!isLoading && filteredClasses.length === 0 && (
             <p className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600 md:col-span-2">
               No classes match your search.
             </p>
@@ -202,20 +221,36 @@ export default function ClassesPage() {
                 </label>
               </div>
               <label className="flex flex-col gap-2 text-sm font-semibold">
+                Schedule
+                <input
+                  name="schedule"
+                  placeholder="Mon, Wed · 09:00 AM"
+                  className={inputClass}
+                />
+              </label>
+              <label className="flex flex-col gap-2 text-sm font-semibold">
                 Assigned teacher
-                <select name="teacher" className={inputClass}>
-                  <option>Dr. Elena Vance</option>
-                  <option>Prof. Maya Lin</option>
-                  <option>Dr. Julian Ross</option>
-                  <option>Prof. Amir Patel</option>
+                <select name="teacher_id" required className={inputClass} disabled={!teachers.length}>
+                  <option value="">Select a teacher</option>
+                  {teachers.map((teacher) => (
+                    <option key={teacher.id} value={teacher.id}>
+                      {teacher.name}
+                    </option>
+                  ))}
                 </select>
               </label>
               <button
                 type="submit"
-                className="min-h-11 rounded-xl bg-indigo-700 text-sm font-semibold text-white hover:bg-indigo-800"
+                disabled={isSaving || teachers.length === 0}
+                className="min-h-11 rounded-xl bg-indigo-700 text-sm font-semibold text-white hover:bg-indigo-800 disabled:opacity-50"
               >
-                Save class
+                {isSaving ? "Saving..." : "Save class"}
               </button>
+              {teachers.length === 0 && (
+                <p className="text-sm text-slate-600">
+                  Add a teacher account before creating a class.
+                </p>
+              )}
             </form>
           </section>
         </div>

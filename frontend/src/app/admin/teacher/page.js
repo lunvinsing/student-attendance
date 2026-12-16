@@ -1,58 +1,90 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import AdminShell from "../AdminShell";
-
-const initialTeachers = [
-  {
-    name: "Dr. Elena Vance",
-    email: "elena.vance@northbridge.edu",
-    phone: "+1 (555) 482-1930",
-    assigned: 3,
-  },
-  {
-    name: "Prof. Maya Lin",
-    email: "maya.lin@northbridge.edu",
-    phone: "+1 (555) 391-4420",
-    assigned: 2,
-  },
-  {
-    name: "Dr. Julian Ross",
-    email: "julian.ross@northbridge.edu",
-    phone: "+1 (555) 712-9084",
-    assigned: 2,
-  },
-];
+import { apiRequest } from "../../api";
 
 const inputClass =
   "min-h-11 rounded-xl border border-slate-300 bg-white px-4 text-sm outline-none focus:border-indigo-700 focus:ring-2 focus:ring-indigo-100";
 
 export default function TeachersPage() {
-  const [teachers, setTeachers] = useState(initialTeachers);
+  const [teachers, setTeachers] = useState([]);
   const [isAdding, setIsAdding] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
-  function handleSubmit(event) {
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadTeachers() {
+      try {
+        const result = await apiRequest("/api/admin/teachers", {
+          signal: controller.signal,
+        });
+        setTeachers(result.teachers);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setErrorMessage(error.message);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    loadTeachers();
+    return () => controller.abort();
+  }, []);
+
+  async function handleSubmit(event) {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    setTeachers((current) => [
-      ...current,
-      {
-        name: formData.get("name").trim(),
-        email: formData.get("email").trim(),
-        phone: formData.get("phone").trim(),
-        assigned: 0,
-      },
-    ]);
-    setIsAdding(false);
-    setNotice("Teacher added to this demo session only.");
+    setErrorMessage("");
+    setIsSaving(true);
+
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+
+    try {
+      const { teacher } = await apiRequest("/api/admin/teachers", {
+        method: "POST",
+        body: {
+          name: formData.get("name").trim(),
+          email: formData.get("email").trim(),
+          phone: formData.get("phone").trim(),
+          password: formData.get("password"),
+        },
+      });
+
+      setTeachers((current) => [...current, teacher]);
+      setIsAdding(false);
+      form.reset();
+    } catch (error) {
+      setErrorMessage(error.message);
+    } finally {
+      setIsSaving(false);
+    }
+
+    async function deleteTeacher(teacher) {
+      if (!window.confirm(`Delete the teacher account for ${teacher.name}?`)) {
+        return;
+      }
+
+      try {
+        await apiRequest(`/api/admin/teachers/${teacher.id}`, { method: "DELETE" });
+        setTeachers((current) => current.filter((item) => item.id !== teacher.id));
+      } catch (error) {
+        setErrorMessage(error.message);
+      }
+    }
   }
 
   return (
     <AdminShell
       activePage="teachers"
       title="Teachers"
-      eyebrow={`Faculty · ${84 + teachers.length - initialTeachers.length} total`}
+      eyebrow={`Faculty · ${teachers.length} total`}
       actions={
         <button
           type="button"
@@ -64,12 +96,12 @@ export default function TeachersPage() {
       }
     >
       <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">
-        {notice && (
+        {errorMessage && (
           <p
-            role="status"
-            className="mb-4 rounded-xl bg-indigo-50 p-3 text-sm text-indigo-900"
+            role="alert"
+            className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-900"
           >
-            {notice}
+            {errorMessage}
           </p>
         )}
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -77,7 +109,7 @@ export default function TeachersPage() {
             <table className="w-full min-w-[680px] border-collapse text-left">
               <thead className="border-b border-slate-200 bg-slate-50">
                 <tr>
-                  {["Name", "Email", "Phone", "Assigned"].map((heading) => (
+                  {["Name", "Email", "Phone", "Assigned", "Actions"].map((heading) => (
                     <th
                       key={heading}
                       className="px-6 py-3 text-xs font-semibold text-slate-600"
@@ -88,7 +120,19 @@ export default function TeachersPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {teachers.map((teacher) => (
+                {isLoading ? (
+                  <tr>
+                    <td colSpan="5" className="px-6 py-6 text-sm text-slate-600">
+                      Loading teachers...
+                    </td>
+                  </tr>
+                ) : teachers.length === 0 ? (
+                  <tr>
+                    <td colSpan="5" className="px-6 py-6 text-sm text-slate-600">
+                      No teacher accounts yet. Add one to get started.
+                    </td>
+                  </tr>
+                ) : teachers.map((teacher) => (
                   <tr key={teacher.email}>
                     <td className="whitespace-nowrap px-6 py-4 text-sm font-semibold text-slate-900">
                       {teacher.name}
@@ -97,10 +141,19 @@ export default function TeachersPage() {
                       {teacher.email}
                     </td>
                     <td className="whitespace-nowrap px-6 py-4 text-sm tabular-nums text-slate-600">
-                      {teacher.phone}
+                      {teacher.phone || "Not provided"}
                     </td>
                     <td className="whitespace-nowrap px-6 py-4 text-right text-xs font-semibold text-indigo-700">
                       {teacher.assigned} classes
+                    </td>
+                    <td className="whitespace-nowrap px-6 py-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() => deleteTeacher(teacher)}
+                        className="text-sm font-semibold text-red-700 hover:underline"
+                      >
+                        Delete
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -161,7 +214,6 @@ export default function TeachersPage() {
                   name="phone"
                   type="tel"
                   placeholder="+1 (555) 604-3319"
-                  required
                   className={inputClass}
                 />
               </label>
@@ -171,15 +223,17 @@ export default function TeachersPage() {
                   name="password"
                   type="password"
                   autoComplete="new-password"
+                  minLength={8}
                   required
                   className={inputClass}
                 />
               </label>
               <button
                 type="submit"
+                disabled={isSaving}
                 className="min-h-11 rounded-xl bg-indigo-700 text-sm font-semibold text-white hover:bg-indigo-800"
               >
-                Save teacher
+                {isSaving ? "Saving..." : "Save teacher"}
               </button>
             </form>
           </section>

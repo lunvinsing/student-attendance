@@ -1,4 +1,9 @@
+"use client";
+
 import Link from "next/link";
+import Image from "next/image";
+import SignOutButton from "../SignOutButton";
+import SchoolIdentity from "../SchoolIdentity";
 
 const navigation = [
   { id: "dashboard", label: "Dashboard", href: "/admin/dashboard", icon: "▦" },
@@ -23,7 +28,7 @@ const navigation = [
 export default function AdminShell({
   activePage,
   title,
-  eyebrow = "Northbridge University",
+  eyebrow = "Admin portal",
   actions,
   children,
 }) {
@@ -32,11 +37,15 @@ export default function AdminShell({
       <aside className="flex w-full shrink-0 flex-col justify-between border-b border-slate-200 bg-white p-4 md:min-h-screen md:w-64 md:border-b-0 md:border-r">
         <div className="flex flex-col gap-5">
           <Link href="/admin/dashboard" className="flex items-center gap-2 px-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-700 text-base font-semibold text-white">
-              U
-            </span>
+            <Image
+              src="/school-attendance-mark.png"
+              alt=""
+              width={36}
+              height={36}
+              className="rounded-lg"
+            />
             <span className="flex flex-col">
-              <span className="text-base font-semibold">UniAttend</span>
+              <span className="text-base font-semibold">School Attendance</span>
               <span className="text-xs font-medium text-indigo-700">
                 Admin Console
               </span>
@@ -76,10 +85,10 @@ export default function AdminShell({
 
         <div className="mt-4 hidden items-center gap-3 border-t border-slate-200 px-2 pt-4 md:flex">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-sm font-semibold text-indigo-900">
-            RO
+            AD
           </span>
           <span className="flex min-w-0 flex-col">
-            <span className="truncate text-sm font-semibold">Registrar Office</span>
+            <span className="truncate text-sm font-semibold">Admin account</span>
             <span className="text-xs text-slate-500">Administrator</span>
           </span>
         </div>
@@ -88,12 +97,17 @@ export default function AdminShell({
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 sm:px-6">
           <div>
-            <span className="text-xs font-medium text-slate-600">{eyebrow}</span>
+            <span className="text-xs font-medium text-slate-600">
+              <SchoolIdentity /> · {eyebrow}
+            </span>
             <h1 className="text-xl font-bold tracking-tight text-slate-900">
               {title}
             </h1>
           </div>
-          {actions}
+          <div className="flex items-center gap-3">
+            {actions}
+            <SignOutButton />
+          </div>
         </header>
         {children}
       </div>
