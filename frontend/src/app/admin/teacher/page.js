@@ -65,18 +65,18 @@ export default function TeachersPage() {
     } finally {
       setIsSaving(false);
     }
+  }
 
-    async function deleteTeacher(teacher) {
-      if (!window.confirm(`Delete the teacher account for ${teacher.name}?`)) {
-        return;
-      }
+  async function deleteTeacher(teacher) {
+    if (!window.confirm(`Delete the teacher account for ${teacher.name}?`)) {
+      return;
+    }
 
-      try {
-        await apiRequest(`/api/admin/teachers/${teacher.id}`, { method: "DELETE" });
-        setTeachers((current) => current.filter((item) => item.id !== teacher.id));
-      } catch (error) {
-        setErrorMessage(error.message);
-      }
+    try {
+      await apiRequest(`/api/admin/teachers/${teacher.id}`, { method: "DELETE" });
+      setTeachers((current) => current.filter((item) => item.id !== teacher.id));
+    } catch (error) {
+      setErrorMessage(error.message);
     }
   }
 
