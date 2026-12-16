@@ -6,30 +6,79 @@ administrators and used for class attendance; student login is not enabled.
 
 ## Technology
 
-- **Frontend:** Next.js 16 App Router, React 19, JavaScript, and Tailwind CSS 4
-- **Backend:** Laravel 13, PHP 8.3+, Eloquent ORM
-- **Database:** MySQL 8+ (automated tests use in-memory SQLite)
-- **Authentication:** Laravel sessions, HTTP-only cookies, CSRF protection, and
-  role-checked backend routes
+- **Frontend:** Next.js 16 App Router, React 19, and JavaScript
+- **Styling:** Tailwind CSS 4; Ubuntu is loaded with `next/font`
+- **Backend:** Laravel 13, PHP 8.3+, and Eloquent ORM
+- **Database:** MySQL 8+ for the website; automated tests use in-memory SQLite
+- **Authentication:** Laravel web sessions, HTTP-only cookies, CSRF protection,
+  and role-checked backend routes (not JWT tokens)
+- **Testing:** Pest feature tests for backend authentication and workflows
 
-## How the application connects
+## How the website works
 
-The browser serves Next.js at `http://localhost:3000`. The frontend calls the
-Laravel API at `http://localhost:8000`; credentialed requests carry Laravel's
-session cookie. Laravel CORS only allows the configured `FRONTEND_URL`.
+The app has three parts:
 
-Each public admin sign-up creates a separate school workspace and its first
-admin in one database transaction. Any visitor can register a school; there is
-no invitation or school-ownership verification in this setup. Admins can create
-teacher accounts inside their school. School IDs scope each account, student,
-class, and admin API query, and backend role middleware protects admin and
-teacher endpoints. Passwords are hashed by Laravel and are never returned by
-the API.
+```text
+Browser
+  -> Next.js frontend (http://localhost:3000)
+       -> JSON requests + session cookie + CSRF token
+            -> Laravel backend (http://localhost:8000)
+                 -> Eloquent ORM
+                      -> MySQL database
+```
 
-Students, classes, class enrollments, and dated attendance records are stored in
-separate tables. Admins manage the roster and assign teachers to classes.
-Teachers can see only their assigned classes and record attendance for enrolled
-students. Admins can view daily attendance and export date-range reports.
+### A sign-in and API request
+
+1. The browser displays the Next.js login or registration page.
+2. The frontend's `apiRequest` helper calls Laravel. Before a request that
+   changes data, it gets a CSRF token from `/api/auth/csrf`.
+3. The request includes the CSRF token and browser credentials. Laravel checks
+   the token and uses its session cookie to identify the signed-in user. By
+   default, Laravel stores sessions in the database; the session cookie is
+   HTTP-only.
+4. Laravel returns JSON. The frontend sends the user to the admin or teacher
+   portal based on the user's role.
+5. `AuthGate` checks the current session when a protected portal loads. Laravel
+   also checks the role on every protected backend route, so the frontend check
+   is not the only access control.
+
+The frontend URL is configured with `NEXT_PUBLIC_API_URL`. Laravel's
+`FRONTEND_URL` setting controls which frontend origin can make credentialed
+requests through CORS.
+
+### How admin, teacher, and school data connect
+
+1. Public registration creates a school workspace and its first admin together
+   in a database transaction.
+2. An admin creates teacher accounts in that school, then creates classes,
+   assigns teachers, and enrolls students.
+3. A teacher signs in and receives only classes assigned to that teacher in
+   that school. The teacher can record attendance only for students enrolled in
+   those classes.
+4. Attendance records are saved in MySQL with the class, student, date, status,
+   and teacher who marked them. Admins can review attendance and request
+   date-range reports.
+
+The backend scopes school-owned records by `school_id` and verifies class
+assignments before returning a teacher's roster or accepting attendance.
+Passwords are hashed by Laravel and are not returned by the API.
+
+School registration is currently open to anyone; there is no invitation or
+school-ownership verification step. Students are roster records only and do
+not have login accounts yet.
+
+### Main code locations
+
+- `frontend/src/app/`: Next.js pages, role-protected portals, and API helper
+- `frontend/src/app/api.js`: credentialed JSON requests and CSRF handling
+- `backend/routes/web.php`: authentication, admin, and teacher API routes
+- `backend/app/Http/Controllers/Api/`: request validation and workflow logic
+- `backend/app/Models/`: Eloquent models and database relationships
+- `backend/database/migrations/`: database tables and schema changes
+
+The MySQL database stores schools, user accounts, students, classes, class
+enrollments, attendance records, and (with Laravel's default database session
+driver) session data. The session driver can be changed with `SESSION_DRIVER`.
 If the school ownership migration finds unassigned records from an earlier
 single-school installation, it places them in an "Existing school" workspace.
 
